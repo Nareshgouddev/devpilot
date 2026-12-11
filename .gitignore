@@ -1,0 +1,29 @@
+# Editor / IDE
+.vscode/
+.idea/
+*.iml
+
+# OS noise
+.DS_Store
+Thumbs.db
+
+# Secrets — never commit these
+.env
+.env.*
+!.env.example
+!**/.env.local.example
+*.pem
+application-local.properties
+
+# Build output
+target/
+build/
+dist/
+node_modules/
+
+# Logs
+*.log
+npm-debug.log*
+
+# Tooling leftovers (VS Code Copilot App Modernization / Migrate Java to Azure)
+.github/modernize/
