@@ -3,7 +3,7 @@
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
 DevPilot is a RAG codebase assistant: a Spring Boot backend (`backend/`) indexes a user's GitHub
-repos into pgvector and streams OpenAI answers over SSE to a Next.js client (`client/`).
+repos into pgvector and streams OpenAI answers over SSE to a React client (`client/`).
 `README.md` covers setup, env vars and the full REST surface — read it for anything not below.
 
 ## Commands
@@ -23,13 +23,14 @@ Backend (`cd backend`, use `mvnw.cmd` on Windows):
 ./mvnw test -Dtest=BackendApplicationTests#placeholder   # single test
 ```
 
-Frontend (`cd client`):
+Frontend (`cd client`) — React + Vite, plain JavaScript:
 
 ```bash
-npm install                    # node_modules is not checked in / not yet installed
-npm run dev                    # http://localhost:3000
+npm install
+npm run dev       # http://localhost:3000 (strictPort — see below)
 npm run build
-npm run lint                   # bare `eslint`, flat config in eslint.config.mjs
+npm run preview
+npm run lint      # oxlint
 ```
 
 Secrets go in `backend/src/main/resources/application-local.properties` (gitignored, imported via
@@ -37,8 +38,7 @@ Secrets go in `backend/src/main/resources/application-local.properties` (gitigno
 have defaults, so the app fails at startup if any is missing: `OPENAI_API_KEY`, `GITHUB_CLIENT_ID`,
 `GITHUB_CLIENT_SECRET`, `TOKEN_ENCRYPTOR_PASSWORD`, `TOKEN_ENCRYPTOR_SALT` (hex). The last two feed
 `CryptoConfig`'s `Encryptors.text` and are deliberately default-less so no usable key is ever
-committed — don't add fallbacks. `client/.env.local` needs `NEXT_PUBLIC_API_URL`
-(copy `client/.env.local.example`).
+committed — don't add fallbacks. `client/.env.local` needs `VITE_API_URL` (copy `client/.env.example`).
 
 ## Versions that differ from training data
 
@@ -49,12 +49,13 @@ These are intentional and pervasive — don't "fix" them back to older idioms.
   (`-webmvc-test`, `-data-jpa-test`, `-security-test`, `-validation-test`).
 - **Jackson 3**: imports are `tools.jackson.*` and the bean is `JsonMapper`, not
   `com.fasterxml.jackson...ObjectMapper` (see `service/ai/CitationMapper.java`).
-- **Next.js 16**: `client/proxy.js` is the middleware file — it exports `proxy(request)` plus
-  `config.matcher`, there is no `middleware.js`. `client/AGENTS.md` (imported by `client/CLAUDE.md`)
-  requires reading `node_modules/next/dist/docs/` before writing Next.js code.
-- **shadcn components are built on `@base-ui/react`, not Radix** (style `base-maia`, base color
-  `mist`). Radix prop/anatomy assumptions will not compile. `components/ui/toast.jsx` exports an
-  imperative `toast.add({ title, description, type })` / `toast.promise(...)`.
+- **The client is a React SPA on Vite — not Next.js.** There is no server, no file-system routing
+  and no middleware: routes are declared in `src/App.jsx` with React Router, and `<RequireAuth>`
+  guards private ones in the browser.
+- **Tailwind CSS 4** via `@tailwindcss/vite`. No `tailwind.config.js` — tokens are declared with
+  `@theme` at the top of `src/index.css`, which is also where the markdown and highlight.js
+  styling lives.
+- UI primitives in `src/components/ui/` are hand-written, not shadcn: no Radix, no Base UI.
 - Java 17 source level, Lombok wired through explicit `annotationProcessorPaths` executions in
   `pom.xml`; `@RequiredArgsConstructor` + field injection is the constructor-injection convention.
 
@@ -107,28 +108,35 @@ Cross-cutting invariants:
 
 ## Frontend architecture
 
-App Router with client-component pages; all server state goes through TanStack Query.
+React 19 + Vite SPA in plain JavaScript (`.js`/`.jsx`). All server state goes through TanStack
+Query; there is no other state library.
 
-- **The client is plain JavaScript (`.js`/`.jsx`), not TypeScript** — no `tsconfig.json`, no
-  `typescript`/`@types/*` dependencies. The `@/*` import alias is declared in `jsconfig.json`, and
-  `components.json` has `"tsx": false` so `npx shadcn add` emits `.jsx`. Don't reintroduce `.ts`
-  files; the owner works in JS.
-- `lib/api.js` is the single HTTP layer: `api.*` methods over `apiFetch`, which always sends
-  `credentials: "include"` (cross-origin cookie session) and throws `ApiError(status, message)`.
-  The backend DTO shapes are documented as JSDoc `@typedef` blocks at the top of that file (editor
-  autocomplete only, no runtime effect) — change them alongside the Java DTOs.
-- `lib/query-keys.js` is the only place query keys are built; hooks in `hooks/` (`use-auth`,
-  `use-repos`, `use-chat`) wrap queries/mutations and own cache writes.
-- **Two cookies, by design.** The backend session cookie is HttpOnly and invisible to
-  `proxy.js`, so `useCurrentUser` mirrors auth state into a readable `devpilot_auth=1` cookie via
-  `setAuthCookie`; `proxy.js` gates `/dashboard` and `/chat` on that mirror and `RequireAuth`
-  re-checks `/api/auth/me` client-side. Any new auth path must keep the mirror in sync.
-- **SSE contract.** `lib/stream-chat.js` hand-parses the stream and handles exactly the event names
-  `ChatStreamHandler` emits: `user_message`, `token`, `assistant_message`, `done` (token payloads are
-  JSON-encoded strings). Adding an event means touching both sides.
-- Indexing progress is polling-driven: `useRepos`/`useRepository` set `refetchInterval` only while a
-  repo is `INDEXING` (2000ms; `useIndexStatus` 1500ms), and `getRepoProgress` derives the percentage.
-- `useStreamChat` adds an optimistic `temp-${Date.now()}` user message, then replaces it when the
-  `user_message` event lands and rolls it back on error; it keeps one `AbortController` for `stop()`.
-- Chat is auto-bootstrapped: `ChatView` creates a session on first visit once the repo is `READY`,
-  guarded by `autoCreateRef`. Session creation is rejected server-side unless the repo is `READY`.
+- **Port 3000 is load-bearing.** The backend's `app.frontend-url` (OAuth redirect target) and
+  `app.cors.allowed-origins` both point at `http://localhost:3000`, so `vite.config.js` pins it
+  with `strictPort: true`. Changing it means changing both backend properties too.
+- **The `@/*` alias is declared twice**, deliberately: in `vite.config.js` so the bundler resolves
+  it, and in `jsconfig.json` so the editor does. Update both.
+- `src/lib/api.js` is the single HTTP layer: `api.*` methods over `apiFetch`, which always sends
+  `credentials: "include"` and throws `ApiError(status, message)`. Backend DTO shapes are JSDoc
+  `@typedef` blocks at the top of that file — change them alongside the Java records.
+- `src/lib/query-keys.js` is the only place query keys are built; the hooks in `src/hooks/`
+  (`use-auth`, `use-repos`, `use-chat`) wrap queries/mutations and own all cache writes.
+- **Auth is a single cookie now.** The backend's HttpOnly `DEVPILOT_SESSION` is the only source of
+  truth; `<RequireAuth>` calls `/api/auth/me` and redirects on 401. There is no mirrored
+  client-readable cookie (the old Next.js middleware needed one — this does not). A 401 from
+  `useCurrentUser` resolves to `null` rather than throwing, so guards can redirect calmly.
+- **Sign-in must be a full page navigation** (`window.location.href = getGitHubLoginUrl()`), never
+  `fetch` — the OAuth handshake needs a top-level context for GitHub to redirect back and for the
+  backend to set its cookie. `/auth/callback` then clears the cached `null` user before re-asking.
+- **SSE contract.** `src/lib/stream-chat.js` hand-parses the stream (EventSource can't POST a body)
+  and handles exactly the four names `ChatStreamHandler` emits: `user_message`, `token`,
+  `assistant_message`, `done`. Token payloads are JSON-encoded strings. Frames can split across
+  network chunks, so the buffer logic matters; `onDone` is guarded to fire exactly once.
+- Indexing progress is polling-driven: `useRepos`/`useRepository` set `refetchInterval` only while
+  a repo is `INDEXING` (2000ms; `useIndexStatus` 1500ms), and `indexProgress()` derives the percent.
+- `useStreamChat` adds an optimistic `temp-${Date.now()}` user message, swaps it for the real one on
+  `user_message`, rolls it back on error, and keeps one `AbortController` for `stop()`.
+- Chat self-bootstraps: `ChatRoute` creates the first session once the repo is `READY`, guarded by a
+  `bootstrapped` ref. The backend rejects session creation unless the repo is `READY`.
+- Signed-in routes are `React.lazy` chunks — chat alone carries the markdown renderer and syntax
+  highlighter, which roughly halves the initial bundle by staying out of it.

@@ -16,7 +16,7 @@ DevPilot is a full-stack **RAG (Retrieval-Augmented Generation) codebase assista
 
 ```text
 ┌─────────────┐     REST + SSE      ┌──────────────────┐     GitHub API
-│  Next.js    │ ◄─────────────────► │  Spring Boot     │ ◄──────────────► GitHub
+│  React SPA  │ ◄─────────────────► │  Spring Boot     │ ◄──────────────► GitHub
 │  (client)   │   session cookie    │  (backend)       │
 └─────────────┘                     └────────┬─────────┘
                                              │
@@ -36,7 +36,7 @@ DevPilot is a full-stack **RAG (Retrieval-Augmented Generation) codebase assista
 
 | Layer | Technologies |
 |---|---|
-| Frontend | Next.js 16, React 19 (plain JavaScript, no TypeScript), TanStack Query, Tailwind CSS 4, shadcn/ui, Streamdown |
+| Frontend | React 19 + Vite (plain JavaScript), React Router, TanStack Query, Tailwind CSS 4 |
 | Backend | Spring Boot 4.1, Java 17, Spring Security OAuth2, Spring AI 2.0 |
 | Database | PostgreSQL 16 + pgvector (Docker) |
 | Migrations | Flyway |
@@ -55,7 +55,7 @@ DevPilot is a full-stack **RAG (Retrieval-Augmented Generation) codebase assista
 ```text
 devPilot/
 ├── backend/          # Spring Boot API
-├── client/           # Next.js frontend
+├── client/           # React + Vite frontend
 ├── docker/           # Postgres init scripts
 └── docker-compose.yml
 ```
@@ -123,13 +123,13 @@ export TOKEN_ENCRYPTOR_SALT=your-generated-hex-salt
 
 ```bash
 cd client
-cp .env.local.example .env.local
+cp .env.example .env.local
 ```
 
 `.env.local`:
 
 ```env
-NEXT_PUBLIC_API_URL=http://localhost:8080
+VITE_API_URL=http://localhost:8080
 ```
 
 ### 5. Run the backend
@@ -150,7 +150,8 @@ npm install
 npm run dev
 ```
 
-Frontend starts at **http://localhost:3000**.
+Frontend starts at **http://localhost:3000**. The port is pinned: the backend's
+OAuth redirect and CORS allow-list both point there.
 
 ### 7. Use the app
 
@@ -182,7 +183,7 @@ Frontend starts at **http://localhost:3000**.
 
 | Variable | Default | Description |
 |---|---|---|
-| `NEXT_PUBLIC_API_URL` | `http://localhost:8080` | Backend API base URL |
+| `VITE_API_URL` | `http://localhost:8080` | Backend API base URL |
 
 ## API overview
 
@@ -236,6 +237,8 @@ cd client
 npm run lint
 npm run build
 ```
+
+The client is plain JavaScript (`.js`/`.jsx`) — there is no TypeScript step.
 
 ### Common issues
 
