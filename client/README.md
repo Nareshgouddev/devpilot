@@ -1,6 +1,6 @@
 # DevPilot — client
 
-Next.js 16 frontend for DevPilot. It talks to the Spring Boot backend over REST plus an SSE
+Next.js 16 frontend for DevPilot, written in **plain JavaScript** (`.js`/`.jsx`) — no TypeScript. It talks to the Spring Boot backend over REST plus an SSE
 stream for chat. See the [root README](../README.md) for full setup, architecture and the API.
 
 ## Run it
@@ -29,16 +29,21 @@ npm run lint
 | `components/ui/` | shadcn components, built on `@base-ui/react` (not Radix) |
 | `components/chat/`, `components/dashboard/` | Feature components |
 | `hooks/` | TanStack Query wrappers: `use-auth`, `use-repos`, `use-chat` |
-| `lib/api.ts` | The only HTTP layer — typed methods over `apiFetch` |
-| `lib/stream-chat.ts` | SSE parser for the chat stream |
-| `proxy.ts` | Route protection (Next.js 16's middleware file) |
+| `lib/api.js` | The only HTTP layer — `api.*` methods over `apiFetch`, plus JSDoc typedefs |
+| `lib/stream-chat.js` | SSE parser for the chat stream |
+| `proxy.js` | Route protection (Next.js 16's middleware file) |
 
 ## Things that will surprise you
 
-- **`proxy.ts` is the middleware file.** Next.js 16 renamed it; it exports `proxy(request)` and
-  `config.matcher`. There is no `middleware.ts`.
+- **No TypeScript.** There's no `tsconfig.json`; the `@/*` import alias lives in `jsconfig.json`.
+  `components.json` sets `"tsx": false`, so `npx shadcn add <name>` generates `.jsx`. The backend
+  response shapes are documented as JSDoc `@typedef` blocks in `lib/api.js`, which gives you
+  autocomplete in VS Code without any type-checking.
+
+- **`proxy.js` is the middleware file.** Next.js 16 renamed it; it exports `proxy(request)` and
+  `config.matcher`. There is no `middleware.js`.
 - **UI primitives are `@base-ui/react`, not Radix.** Radix prop and anatomy assumptions won't compile.
-- **Auth uses two cookies.** The backend session cookie is HttpOnly and invisible to `proxy.ts`, so
+- **Auth uses two cookies.** The backend session cookie is HttpOnly and invisible to `proxy.js`, so
   `useCurrentUser` mirrors auth state into a readable `devpilot_auth=1` cookie. Keep them in sync.
 - **Every request needs credentials.** `apiFetch` always sends `credentials: "include"` because the
   session cookie is cross-origin.

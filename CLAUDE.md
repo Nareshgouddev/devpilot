@@ -49,11 +49,11 @@ These are intentional and pervasive — don't "fix" them back to older idioms.
   (`-webmvc-test`, `-data-jpa-test`, `-security-test`, `-validation-test`).
 - **Jackson 3**: imports are `tools.jackson.*` and the bean is `JsonMapper`, not
   `com.fasterxml.jackson...ObjectMapper` (see `service/ai/CitationMapper.java`).
-- **Next.js 16**: `client/proxy.ts` is the middleware file — it exports `proxy(request)` plus
-  `config.matcher`, there is no `middleware.ts`. `client/AGENTS.md` (imported by `client/CLAUDE.md`)
+- **Next.js 16**: `client/proxy.js` is the middleware file — it exports `proxy(request)` plus
+  `config.matcher`, there is no `middleware.js`. `client/AGENTS.md` (imported by `client/CLAUDE.md`)
   requires reading `node_modules/next/dist/docs/` before writing Next.js code.
 - **shadcn components are built on `@base-ui/react`, not Radix** (style `base-maia`, base color
-  `mist`). Radix prop/anatomy assumptions will not compile. `components/ui/toast.tsx` exports an
+  `mist`). Radix prop/anatomy assumptions will not compile. `components/ui/toast.jsx` exports an
   imperative `toast.add({ title, description, type })` / `toast.promise(...)`.
 - Java 17 source level, Lombok wired through explicit `annotationProcessorPaths` executions in
   `pom.xml`; `@RequiredArgsConstructor` + field injection is the constructor-injection convention.
@@ -65,7 +65,7 @@ authenticated `AppUserPrincipal` at the top of every controller method (no `@Aut
 Every service read is scoped by `userId` (`requireOwned`, `findByIdAndUserId`) — preserve that when
 adding endpoints. `GlobalExceptionHandler` maps `NotFoundException` / `BadRequestException` /
 `UnauthorizedException` to a `{status, error, message, timestamp}` body the client parses in
-`lib/api.ts#parseError`.
+`lib/api.js#parseError`.
 
 **Auth.** `GitHubOAuth2UserService` is both the OAuth2 user-info hook *and* the persistence step: it
 upserts the `users` row and returns `AppUserPrincipal`. GitHub access tokens are encrypted at rest
@@ -109,16 +109,21 @@ Cross-cutting invariants:
 
 App Router with client-component pages; all server state goes through TanStack Query.
 
-- `lib/api.ts` is the single HTTP layer: typed `api.*` methods over `apiFetch`, which always sends
+- **The client is plain JavaScript (`.js`/`.jsx`), not TypeScript** — no `tsconfig.json`, no
+  `typescript`/`@types/*` dependencies. The `@/*` import alias is declared in `jsconfig.json`, and
+  `components.json` has `"tsx": false` so `npx shadcn add` emits `.jsx`. Don't reintroduce `.ts`
+  files; the owner works in JS.
+- `lib/api.js` is the single HTTP layer: `api.*` methods over `apiFetch`, which always sends
   `credentials: "include"` (cross-origin cookie session) and throws `ApiError(status, message)`.
-  The TS types here mirror the backend DTOs — change both together.
-- `lib/query-keys.ts` is the only place query keys are built; hooks in `hooks/` (`use-auth`,
+  The backend DTO shapes are documented as JSDoc `@typedef` blocks at the top of that file (editor
+  autocomplete only, no runtime effect) — change them alongside the Java DTOs.
+- `lib/query-keys.js` is the only place query keys are built; hooks in `hooks/` (`use-auth`,
   `use-repos`, `use-chat`) wrap queries/mutations and own cache writes.
 - **Two cookies, by design.** The backend session cookie is HttpOnly and invisible to
-  `proxy.ts`, so `useCurrentUser` mirrors auth state into a readable `devpilot_auth=1` cookie via
-  `setAuthCookie`; `proxy.ts` gates `/dashboard` and `/chat` on that mirror and `RequireAuth`
+  `proxy.js`, so `useCurrentUser` mirrors auth state into a readable `devpilot_auth=1` cookie via
+  `setAuthCookie`; `proxy.js` gates `/dashboard` and `/chat` on that mirror and `RequireAuth`
   re-checks `/api/auth/me` client-side. Any new auth path must keep the mirror in sync.
-- **SSE contract.** `lib/stream-chat.ts` hand-parses the stream and handles exactly the event names
+- **SSE contract.** `lib/stream-chat.js` hand-parses the stream and handles exactly the event names
   `ChatStreamHandler` emits: `user_message`, `token`, `assistant_message`, `done` (token payloads are
   JSON-encoded strings). Adding an event means touching both sides.
 - Indexing progress is polling-driven: `useRepos`/`useRepository` set `refetchInterval` only while a

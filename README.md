@@ -36,7 +36,7 @@ DevPilot is a full-stack **RAG (Retrieval-Augmented Generation) codebase assista
 
 | Layer | Technologies |
 |---|---|
-| Frontend | Next.js 16, React 19, TanStack Query, Tailwind CSS 4, shadcn/ui, Streamdown |
+| Frontend | Next.js 16, React 19 (plain JavaScript, no TypeScript), TanStack Query, Tailwind CSS 4, shadcn/ui, Streamdown |
 | Backend | Spring Boot 4.1, Java 17, Spring Security OAuth2, Spring AI 2.0 |
 | Database | PostgreSQL 16 + pgvector (Docker) |
 | Migrations | Flyway |
