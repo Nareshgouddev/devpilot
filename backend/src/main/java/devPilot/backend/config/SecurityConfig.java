@@ -25,11 +25,15 @@ import lombok.RequiredArgsConstructor;
 public class SecurityConfig {
 
     private final GitHubOAuth2UserService gitHubOAuth2UserService;
-    private final AuthenticationSuccessHandler oauth2SuccessHandler;
-    private final AuthenticationFailureHandler oauth2FailureHandler;
 
+    // The two handlers below are @Beans of this same class, so injecting them
+    // into the constructor would make SecurityConfig depend on itself. Spring
+    // rejects that cycle at startup — take them as method parameters instead.
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    SecurityFilterChain securityFilterChain(
+            HttpSecurity http,
+            AuthenticationSuccessHandler oauth2SuccessHandler,
+            AuthenticationFailureHandler oauth2FailureHandler) throws Exception {
         http
                 .cors(Customizer.withDefaults())
                 .csrf(csrf -> csrf.disable())
