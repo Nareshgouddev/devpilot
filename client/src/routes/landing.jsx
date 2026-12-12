@@ -164,7 +164,7 @@ export function LandingRoute() {
       <footer className="border-t border-line">
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-3 px-5 py-7 text-[12px] text-ink-faint sm:flex-row">
           <Wordmark className="opacity-70" />
-          <p>Spring Boot · pgvector · OpenAI · React</p>
+          <p>Spring Boot · pgvector · Gemini · React</p>
         </div>
       </footer>
     </div>
