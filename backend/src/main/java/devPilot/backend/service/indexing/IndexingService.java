@@ -91,9 +91,15 @@ public class IndexingService {
 
         updateProgress(repoId, filePaths.size(), 0, 0, IndexStatus.INDEXING, null);
 
+        if (filePaths.isEmpty()) {
+            markFailed(repoId, "No indexable source files found in this repository");
+            return;
+        }
+
         List<Document> batch = new ArrayList<>();
         int processed = 0;
-        int totalChunks = 0;
+        int storedChunks = 0;
+        int failures = 0;
 
         for (String path : filePaths) {
             try {
@@ -101,27 +107,51 @@ public class IndexingService {
                         token, repo.getOwner(), repo.getName(), path);
                 List<Document> chunks = codeChunker.chunkFile(repoId.toString(), path, content);
                 batch.addAll(chunks);
-                totalChunks += chunks.size();
                 if (batch.size() >= VECTOR_BATCH_SIZE) {
+                    // Count chunks only once the embeddings are actually stored.
+                    int size = batch.size();
                     vectorStore.add(batch);
+                    storedChunks += size;
                     batch.clear();
                 }
             } catch (Exception ex) {
+                failures++;
+                // Drop the pending batch too: when vectorStore.add is what threw,
+                // keeping it would retry the same failing documents on every
+                // later file and grow without bound.
+                batch.clear();
                 log.warn("Skipping file {} in {}: {}", path, repo.getFullName(), ex.getMessage());
             }
 
             processed++;
             if (processed % PROGRESS_EVERY_N_FILES == 0 || processed == filePaths.size()) {
-                updateProgress(repoId, filePaths.size(), processed, totalChunks, IndexStatus.INDEXING, null);
+                updateProgress(repoId, filePaths.size(), processed, storedChunks, IndexStatus.INDEXING, null);
             }
             rateLimiter.pause();
         }
 
         if (!batch.isEmpty()) {
+            int size = batch.size();
             vectorStore.add(batch);
+            storedChunks += size;
+            batch.clear();
         }
 
-        markReady(repoId, filePaths.size(), processed, totalChunks, repo.getFullName());
+        // READY has to mean "there are vectors to search". Counting chunks that
+        // were only split, not stored, let a run where every embedding call
+        // failed still finish as READY, and chat then retrieved nothing while
+        // the UI advertised a chunk count.
+        if (storedChunks == 0) {
+            markFailed(repoId, "Indexing stored no chunks: all %d file(s) failed"
+                    .formatted(filePaths.size()));
+            return;
+        }
+        if (failures > 0) {
+            log.warn("Indexed {} with {} of {} file(s) failing",
+                    repo.getFullName(), failures, filePaths.size());
+        }
+
+        markReady(repoId, filePaths.size(), processed, storedChunks, repo.getFullName());
     }
 
     /** GitHub tree API → paths of source files we want to embed. */
