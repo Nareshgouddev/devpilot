@@ -3,12 +3,16 @@ import { ApiError, getApiBaseUrl, parseError } from "@/lib/api";
 /**
  * Reads the SSE stream from POST /api/chat/sessions/{id}/messages.
  *
- * ChatStreamHandler (backend) emits exactly four event names. Adding one
+ * ChatStreamHandler (backend) emits exactly five event names. Adding one
  * here means adding it there too:
  *   user_message      → the persisted user message (JSON ChatMessage)
  *   token             → one chunk of the reply (a JSON-encoded string)
  *   assistant_message → the saved reply with citations (JSON ChatMessage)
  *   done              → stream finished
+ *   error             → {message}; the stream failed after the response was
+ *                       committed, so this is the only way the reason reaches
+ *                       us. Throwing here surfaces it instead of a bare
+ *                       "message failed" when the socket drops.
  *
  * We parse by hand rather than using EventSource because EventSource can
  * only issue GET requests and cannot send a JSON body.
@@ -32,6 +36,7 @@ export async function streamChatMessage(sessionId, content, handlers = {}) {
   const decoder = new TextDecoder();
   let buffer = "";
   let finished = false;
+  let streamError = null;
 
   const finish = () => {
     if (finished) return;
@@ -69,6 +74,9 @@ export async function streamChatMessage(sessionId, content, handlers = {}) {
           else if (event === "user_message") handlers.onUserMessage?.(JSON.parse(data));
           else if (event === "assistant_message") handlers.onAssistantMessage?.(JSON.parse(data));
           else if (event === "done") finish();
+          else if (event === "error") {
+            streamError = new ApiError(500, JSON.parse(data).message || "The assistant failed to reply");
+          }
         } catch {
           // A malformed frame shouldn't kill an otherwise healthy stream.
         }
@@ -77,6 +85,8 @@ export async function streamChatMessage(sessionId, content, handlers = {}) {
   } finally {
     reader.releaseLock?.();
   }
+
+  if (streamError) throw streamError;
 
   finish();
 }

@@ -10,6 +10,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import devPilot.backend.dto.ChatMessageResponse;
+import devPilot.backend.dto.StreamErrorResponse;
 import devPilot.backend.dto.CitationDto;
 import devPilot.backend.entity.ChatMessage;
 import devPilot.backend.entity.MessageRole;
@@ -18,7 +19,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * Generation step: call OpenAI via Spring AI and stream tokens to the browser over SSE.
+ * Generation step: call the chat model via Spring AI and stream tokens to the browser over SSE.
  */
 @Component
 @RequiredArgsConstructor
@@ -52,15 +53,12 @@ public class ChatStreamHandler {
                     .stream()
                     .content()
                     .doOnNext(token -> appendToken(emitter, fullReply, token))
-                    .doOnError(err -> {
-                        log.error("Chat stream error", err);
-                        emitter.completeWithError(err);
-                    })
+                    .doOnError(err -> fail(emitter, err))
                     .doOnComplete(() -> completeStream(
                             emitter, sessionId, fullReply, citations))
                     .subscribe();
         } catch (Exception ex) {
-            emitter.completeWithError(ex);
+            fail(emitter, ex);
         }
 
         return emitter;
@@ -96,7 +94,37 @@ public class ChatStreamHandler {
             emitter.send(SseEmitter.event().name("done").data("[DONE]"));
             emitter.complete();
         } catch (Exception ex) {
-            emitter.completeWithError(ex);
+            fail(emitter, ex);
+        }
+    }
+
+    /**
+     * Report a failure to the browser as an {@code error} event and close the
+     * stream normally.
+     *
+     * <p>{@code completeWithError} cannot be used here. When it fires before the
+     * response is committed, Spring re-raises the exception as a handler error,
+     * and {@code GlobalExceptionHandler} then tries to write a JSON body onto a
+     * response whose content type is already {@code text/event-stream}:
+     *
+     * <pre>HttpMessageNotWritableException: No converter for [LinkedHashMap]
+     * with preset Content-Type 'text/event-stream'</pre>
+     *
+     * The original cause is lost and the client just sees a dropped connection.
+     */
+    private void fail(SseEmitter emitter, Throwable error) {
+        log.error("Chat stream failed", error);
+        String message = error.getMessage() != null && !error.getMessage().isBlank()
+                ? error.getMessage()
+                : error.getClass().getSimpleName();
+        try {
+            emitter.send(SseEmitter.event()
+                    .name("error")
+                    .data(new StreamErrorResponse(message), MediaType.APPLICATION_JSON));
+            emitter.complete();
+        } catch (Exception unreportable) {
+            // The socket is already gone; nothing can reach the browser.
+            emitter.completeWithError(error);
         }
     }
 
