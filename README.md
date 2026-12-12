@@ -6,7 +6,7 @@ DevPilot is a full-stack **RAG (Retrieval-Augmented Generation) codebase assista
 
 - **GitHub OAuth login** — sign in with GitHub; access tokens stored encrypted
 - **Repository sync** — fetch and persist your GitHub repos
-- **Async code indexing** — chunk source files, embed with OpenAI, store in pgvector
+- **Async code indexing** — chunk source files, embed with Gemini, store in pgvector
 - **RAG chat** — ask questions about your repo with context-aware answers
 - **SSE streaming** — token-by-token responses in the chat UI
 - **Citations** — answers link back to relevant source files
@@ -22,7 +22,7 @@ DevPilot is a full-stack **RAG (Retrieval-Augmented Generation) codebase assista
                                              │
                          ┌───────────────────┼───────────────────┐
                          ▼                   ▼                   ▼
-                   PostgreSQL            pgvector             OpenAI
+                   PostgreSQL            pgvector           Gemini API
                    (app data)         (embeddings)      (chat + embeddings)
 ```
 
@@ -30,7 +30,7 @@ DevPilot is a full-stack **RAG (Retrieval-Augmented Generation) codebase assista
 
 1. **Index** — fetch repo files from GitHub → chunk → embed → store in pgvector
 2. **Retrieve** — embed the user's question → similarity search for top-K code chunks
-3. **Generate** — build prompts with retrieved context → stream OpenAI reply
+3. **Generate** — build prompts with retrieved context → stream the Gemini reply
 
 ## Tech stack
 
@@ -40,7 +40,7 @@ DevPilot is a full-stack **RAG (Retrieval-Augmented Generation) codebase assista
 | Backend | Spring Boot 4.1, Java 17, Spring Security OAuth2, Spring AI 2.0 |
 | Database | PostgreSQL 16 + pgvector (Docker) |
 | Migrations | Flyway |
-| AI | OpenAI `gpt-4o-mini` (chat), `text-embedding-3-small` (embeddings) |
+| AI | Google Gemini via AI Studio — `gemini-2.5-flash` (chat), `gemini-embedding-001` @ 1536 dims (embeddings) |
 
 ## Prerequisites
 
@@ -48,7 +48,7 @@ DevPilot is a full-stack **RAG (Retrieval-Augmented Generation) codebase assista
 - **Node.js 20+**
 - **Docker Desktop** (for PostgreSQL)
 - **GitHub account** + OAuth App
-- **OpenAI API key**
+- **Google AI Studio API key** (free tier) — get one at <https://aistudio.google.com/apikey>
 
 ## Project structure
 
@@ -102,7 +102,7 @@ openssl rand -hex 8       # → TOKEN_ENCRYPTOR_SALT (must be hex)
 Then create `backend/src/main/resources/application-local.properties` (this file is gitignored):
 
 ```properties
-OPENAI_API_KEY=sk-your-openai-key
+GEMINI_API_KEY=your-ai-studio-key
 GITHUB_CLIENT_ID=your-github-client-id
 GITHUB_CLIENT_SECRET=your-github-client-secret
 TOKEN_ENCRYPTOR_PASSWORD=your-generated-password
@@ -112,7 +112,7 @@ TOKEN_ENCRYPTOR_SALT=your-generated-hex-salt
 Or set environment variables instead (see `backend/.env.example`):
 
 ```bash
-export OPENAI_API_KEY=sk-your-openai-key
+export GEMINI_API_KEY=your-ai-studio-key
 export GITHUB_CLIENT_ID=your-github-client-id
 export GITHUB_CLIENT_SECRET=your-github-client-secret
 export TOKEN_ENCRYPTOR_PASSWORD=your-generated-password
@@ -171,7 +171,7 @@ OAuth redirect and CORS allow-list both point there.
 | `DB_URL` | `jdbc:postgresql://localhost:5433/devpilot` | Postgres JDBC URL |
 | `DB_USERNAME` | `postgres` | Database user |
 | `DB_PASSWORD` | `postgres` | Database password |
-| `OPENAI_API_KEY` | — | OpenAI API key (required) |
+| `GEMINI_API_KEY` | — | Google AI Studio API key (required) |
 | `GITHUB_CLIENT_ID` | — | GitHub OAuth client ID |
 | `GITHUB_CLIENT_SECRET` | — | GitHub OAuth client secret |
 | `TOKEN_ENCRYPTOR_PASSWORD` | — | Encrypts GitHub tokens at rest (required) |

@@ -3,7 +3,7 @@
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
 DevPilot is a RAG codebase assistant: a Spring Boot backend (`backend/`) indexes a user's GitHub
-repos into pgvector and streams OpenAI answers over SSE to a React client (`client/`).
+repos into pgvector and streams Gemini answers over SSE to a React client (`client/`).
 `README.md` covers setup, env vars and the full REST surface — read it for anything not below.
 
 ## Commands
@@ -35,7 +35,7 @@ npm run lint      # oxlint
 
 Secrets go in `backend/src/main/resources/application-local.properties` (gitignored, imported via
 `spring.config.import`) or as env vars — see `backend/.env.example`. All five are required and none
-have defaults, so the app fails at startup if any is missing: `OPENAI_API_KEY`, `GITHUB_CLIENT_ID`,
+have defaults, so the app fails at startup if any is missing: `GEMINI_API_KEY`, `GITHUB_CLIENT_ID`,
 `GITHUB_CLIENT_SECRET`, `TOKEN_ENCRYPTOR_PASSWORD`, `TOKEN_ENCRYPTOR_SALT` (hex). The last two feed
 `CryptoConfig`'s `Encryptors.text` and are deliberately default-less so no usable key is ever
 committed — don't add fallbacks. `client/.env.local` needs `VITE_API_URL` (copy `client/.env.example`).
@@ -44,6 +44,10 @@ committed — don't add fallbacks. `client/.env.local` needs `VITE_API_URL` (cop
 
 These are intentional and pervasive — don't "fix" them back to older idioms.
 
+- **The AI provider is Google Gemini via AI Studio, not OpenAI.** Starters are
+  `spring-ai-starter-model-google-genai` (chat) and `-google-genai-embedding`; properties live
+  under `spring.ai.google.genai.*`. No Java code names a provider — everything uses Spring AI's
+  generic `ChatModel` / `EmbeddingModel` / `VectorStore`, so swapping providers is config-only.
 - **Spring Boot 4.1 / Spring AI 2.0.** Starters are the granular Boot 4 ones:
   `spring-boot-starter-webmvc` (not `-web`), `-jackson`, `-flyway`, and split test starters
   (`-webmvc-test`, `-data-jpa-test`, `-security-test`, `-validation-test`).
@@ -98,13 +102,17 @@ Cross-cutting invariants:
 - **Flyway owns the schema.** `spring.jpa.hibernate.ddl-auto=validate`, so any entity change needs a
   matching `V{n}__*.sql` in `backend/src/main/resources/db/migration/` or the app won't boot. The
   `vector_store` table is the exception — Spring AI creates it (`initialize-schema=true`,
-  1536 dims to match `text-embedding-3-small`, HNSW/cosine).
+  1536 dims, HNSW/cosine). **1536 is not arbitrary**: `gemini-embedding-001` defaults to 3072 and
+  pgvector cannot HNSW-index past 2000, so the embedding model is explicitly asked for 1536 via
+  `spring.ai.google.genai.embedding.text.options.dimensions`. Changing the embedding model or its
+  dimensions means `DROP TABLE vector_store` and re-indexing every repo — old vectors are not
+  comparable to new ones, and queries would silently return nonsense rather than fail.
 - Chat citations are stored as a JSON string in `chat_messages.citations` and round-tripped by
   `CitationMapper`. `CodeChunker` currently writes only `repoId`/`filePath`/`language`/`chunkIndex`,
   so `startLine`/`endLine` on citations are always null — adding line numbers means emitting them
   from the chunker.
 - Tests: `BackendApplicationTests` is a deliberate placeholder. A real `@SpringBootTest` needs
-  Postgres, OAuth secrets and an OpenAI key, so none exists yet.
+  Postgres, OAuth secrets and a Gemini key, so none exists yet.
 
 ## Frontend architecture
 
