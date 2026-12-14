@@ -9,6 +9,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import devPilot.backend.security.UnauthorizedException;
 
@@ -37,6 +38,19 @@ public class GlobalExceptionHandler {
                 .map(err -> err.getField() + ": " + err.getDefaultMessage())
                 .orElse("Validation failed");
         return error(HttpStatus.BAD_REQUEST, message);
+    }
+
+    /**
+     * A missing static file is a 404, not a server fault.
+     *
+     * <p>Without this, handleGeneric catches Spring's own NoResourceFoundException
+     * and reports 500. That stayed hidden while the backend served only API
+     * routes; once the SPA bundle is served from the same app, every unmatched
+     * asset — and any client route not forwarded — returns a misleading 500.
+     */
+    @ExceptionHandler(NoResourceFoundException.class)
+    ResponseEntity<Map<String, Object>> handleNoResource(NoResourceFoundException ex) {
+        return error(HttpStatus.NOT_FOUND, "Not found: " + ex.getResourcePath());
     }
 
     @ExceptionHandler(Exception.class)
